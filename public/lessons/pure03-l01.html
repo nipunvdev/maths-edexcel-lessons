@@ -123,6 +123,26 @@ header::after {
   font-size:1.15rem;letter-spacing:2px;
   color:var(--text);
 }
+.back-btn {
+  font-family:'Space Mono',monospace;
+  font-size:11px;
+  letter-spacing:1.5px;
+  text-transform:uppercase;
+  color:var(--neon);
+  border:1px solid rgba(0,245,212,0.3);
+  background:rgba(8,11,18,0.88);
+  backdrop-filter:blur(10px);
+  padding:7px 14px;
+  border-radius:8px;
+  text-decoration:none;
+  display:inline-flex;
+  align-items:center;
+  transition:all 0.2s;
+}
+.back-btn:hover {
+  background:rgba(8,11,18,0.96);
+  border-color:rgba(0,245,212,0.6);
+}
 .progress-wrap{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;}
 .progress-bar-track{width:100px;height:3px;background:var(--bg4);border-radius:10px;overflow:hidden;}
 .progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--neon2),var(--neon));border-radius:10px;transition:width 0.5s ease;width:0%;box-shadow:0 0 8px var(--neon);}
@@ -551,19 +571,6 @@ header::after {
 </head>
 <body>
 
-<a href="javascript:history.back()" style="
-  position:fixed;top:16px;left:16px;z-index:999;
-  font-family:'Space Mono',monospace;
-  font-size:10px;letter-spacing:1.5px;text-transform:uppercase;
-  color:#00f5d4;
-  border:1px solid rgba(0,245,212,0.3);
-  background:rgba(8,11,18,0.88);
-  backdrop-filter:blur(10px);
-  padding:7px 14px;border-radius:8px;
-  text-decoration:none;
-  transition:all 0.2s;
-">← Back</a>
-
 <!-- FLOATING ORBS -->
 <div class="orb orb1"></div>
 <div class="orb orb2"></div>
@@ -571,6 +578,7 @@ header::after {
 
 <!-- HEADER -->
 <header>
+  <a class="back-btn" href="javascript:history.back()">← Back</a>
   <div class="header-left">
     <span class="badge">Pure 03</span>
     <span class="header-title">L01 · Algebraic Fractions</span>
