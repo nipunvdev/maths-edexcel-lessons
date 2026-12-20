@@ -1,0 +1,67 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout title="Log in — IAL Maths" bare>
+  <section class="lg">
+    <p class="lg-kicker">Edexcel International A Level</p>
+    <h1 class="lg-title">IAL <span>Maths</span></h1>
+    <p class="lg-lead">Your homework tracker, notes and tutes. Log in with the username and password your teacher gave you.</p>
+
+    <form id="lg-form" class="lg-card" autocomplete="on">
+      <label>Username
+        <input id="lg-user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+      </label>
+      <label>Password
+        <input id="lg-pass" name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <p id="lg-error" class="lg-error" role="alert" hidden></p>
+      <button type="submit" class="lg-btn">Log in</button>
+    </form>
+    <p class="lg-help">Forgot your login? Ask your teacher.</p>
+  </section>
+</BaseLayout>
+
+<style is:global>
+  .lg [hidden] { display: none !important; }
+  .lg { max-width: 440px; margin: 0 auto; padding: 3rem 1.2rem 1rem; line-height: 1.5; }
+  .lg-kicker { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--neon); }
+  .lg-title { font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: clamp(3rem, 14vw, 4.4rem); letter-spacing: 4px; line-height: 1; margin: .4rem 0 .6rem;
+    background: linear-gradient(135deg, #fff 0%, var(--neon) 55%, var(--neon2) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .lg-lead { color: var(--muted); font-size: .95rem; margin-bottom: 1.4rem; }
+  .lg-card { display: grid; gap: 1rem; background: var(--bg2); border: 1px solid var(--border); border-radius: 16px; padding: 1.4rem; }
+  .lg-card label { display: grid; gap: .35rem; font-size: .75rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .lg-card input { font-family: 'Space Grotesk', sans-serif; font-size: 16px; text-transform: none; letter-spacing: 0;
+    color: var(--text); background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; padding: .8rem .9rem; outline: none; }
+  .lg-card input:focus { border-color: var(--neon); box-shadow: 0 0 0 3px rgba(0,245,212,.12); }
+  .lg-btn { font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; border: 0; border-radius: 12px; padding: .9rem 1rem; background: var(--neon); color: #04211c; }
+  .lg-btn:disabled { opacity: .6; cursor: default; }
+  .lg-error { color: var(--neon3); font-size: .9rem; }
+  .lg-help { color: var(--dim); font-size: .8rem; text-align: center; margin-top: 1rem; font-family: 'Space Mono', monospace; }
+</style>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  // Only go back to a page on this site.
+  const next = (() => {
+    const n = new URLSearchParams(location.search).get('next') || '/';
+    return n.startsWith('/') && !n.startsWith('//') ? n : '/';
+  })();
+
+  $('lg-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('lg-form').querySelector('button');
+    btn.disabled = true; $('lg-error').hidden = true;
+    try {
+      const res = await fetch('/api/hw/login', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: $('lg-user').value, password: $('lg-pass').value }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+      location.replace(next);
+    } catch (err) {
+      $('lg-error').textContent = err.message; $('lg-error').hidden = false;
+      btn.disabled = false;
+    }
+  });
+</script>

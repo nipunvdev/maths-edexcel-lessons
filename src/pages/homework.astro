@@ -1,0 +1,208 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout title="Homework — IAL Maths">
+  <section class="hw">
+
+    <!-- logged in -->
+    <div id="hw-list-wrap" hidden>
+      <div class="hw-top">
+        <div>
+          <p class="hw-kicker">My homework</p>
+          <h1 class="hw-hello">Hi <span id="hw-name"></span></h1>
+        </div>
+      </div>
+
+      <div id="hw-progress" class="hw-progress">
+        <div class="hw-progress-text"><b id="hw-count"></b><span id="hw-note"></span></div>
+        <div class="hw-bar-track"><div id="hw-bar" class="hw-bar-fill"></div></div>
+      </div>
+
+      <div id="hw-groups"></div>
+      <p id="hw-empty" class="hw-card hw-empty" hidden>No homework right now. 🎉</p>
+      <p class="hw-help">Tap a homework when you’ve finished it. Tap again to undo.</p>
+      <p id="hw-updated" class="hw-updated"></p>
+    </div>
+
+    <p id="hw-loading" class="hw-loading">Loading…</p>
+  </section>
+</BaseLayout>
+
+<!-- is:global because the rows are built by the script below, and Astro's
+     scoped styles never reach elements made at run time. Every class here
+     starts with hw-, so nothing else on the site is touched. -->
+<style is:global>
+  .hw [hidden] { display: none !important; }
+  .hw { max-width: 640px; margin: 0 auto; padding: 2.2rem 1.1rem 1.5rem; line-height: 1.5; }
+  .hw-kicker { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: var(--neon); }
+  .hw-title { font-family: 'Bebas Neue', sans-serif; font-size: clamp(2.6rem, 9vw, 4rem); letter-spacing: 3px; line-height: 1.05; margin: .3rem 0 1.4rem; }
+  .hw-title span { color: var(--neon); }
+  .hw-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 16px; padding: 1.4rem; }
+
+  /* login */
+  .hw-login { display: grid; gap: 1rem; max-width: 420px; }
+  .hw-lead { color: var(--muted); font-size: .95rem; }
+  .hw-login label { display: grid; gap: .35rem; font-size: .75rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .hw-login input { font-family: 'Space Grotesk', sans-serif; font-size: 16px; text-transform: none; letter-spacing: 0;
+    color: var(--text); background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; padding: .8rem .9rem; outline: none; }
+  .hw-login input:focus { border-color: var(--neon); box-shadow: 0 0 0 3px rgba(0,245,212,.12); }
+  .hw-btn { font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; border: 0; border-radius: 12px; padding: .9rem 1rem;
+    background: var(--neon); color: #04211c; }
+  .hw-btn:disabled { opacity: .6; cursor: default; }
+  .hw-error { color: var(--neon3); font-size: .9rem; }
+
+  /* header */
+  .hw-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
+  .hw-hello { font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: clamp(2.2rem, 9vw, 3rem); letter-spacing: 2px; line-height: 1; margin-top: .3rem; }
+  .hw-hello span { color: var(--neon); }
+  .hw-out { font: inherit; font-size: .85rem; color: var(--muted); background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 999px; padding: .45rem .9rem; cursor: pointer; white-space: nowrap; }
+
+  /* progress */
+  .hw-progress { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: .9rem 1rem; margin-bottom: 1.4rem; }
+  .hw-progress-text { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; font-size: .95rem; margin-bottom: .55rem; }
+  .hw-progress-text span { color: var(--muted); font-size: .8rem; text-align: right; }
+  .hw-bar-track { height: 8px; border-radius: 99px; background: var(--bg4); overflow: hidden; }
+  .hw-bar-fill { height: 100%; width: 0; border-radius: 99px; background: var(--neon); transition: width .35s ease; }
+
+  /* groups */
+  .hw-group { margin-bottom: 1.4rem; }
+  .hw-group-title { display: flex; align-items: center; gap: .5rem; font-family: 'Space Mono', monospace; font-size: 11px;
+    letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); margin: 0 0 .6rem .2rem; }
+  .hw-group-title b { font-weight: 400; color: var(--dim); }
+  .hw-group.late .hw-group-title { color: var(--neon3); }
+  .hw-list { list-style: none; display: grid; gap: .6rem; }
+
+  /* one homework: the whole card is the tick button */
+  .hw-item { width: 100%; display: flex; gap: .85rem; align-items: flex-start; text-align: left; font: inherit; color: var(--text);
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: .95rem 1rem; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: border-color .2s, background .2s, opacity .2s; }
+  .hw-item:active { background: var(--bg3); }
+  .hw-item.late { border-color: rgba(247,37,133,.45); }
+  .hw-item.done { opacity: .6; }
+  .hw-item:disabled { cursor: default; }
+  .hw-box { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--neon); margin-top: 1px;
+    display: grid; place-items: center; color: #04211c; font-weight: 700; font-size: .95rem; }
+  .hw-item.late .hw-box { border-color: var(--neon3); }
+  .hw-item.done .hw-box { background: var(--neon); border-color: var(--neon); }
+  .hw-body { min-width: 0; flex: 1; }
+  .hw-item-title { font-weight: 600; font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .hw-item.done .hw-item-title { text-decoration: line-through; color: var(--muted); }
+  .hw-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+  .hw-tag { font-family: 'Space Mono', monospace; font-size: .7rem; line-height: 1; border-radius: 999px; padding: .35rem .6rem;
+    border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .hw-tag.due { color: var(--text); }
+  .hw-tag.you { color: var(--neon5); border-color: rgba(251,133,0,.45); }
+  .hw-tag.late { color: var(--neon3); border-color: rgba(247,37,133,.5); }
+  .hw-tag.today { color: var(--neon5); border-color: rgba(251,133,0,.45); }
+
+  .hw-empty { text-align: center; color: var(--muted); }
+  .hw-help { color: var(--muted); font-size: .82rem; text-align: center; margin-top: .4rem; }
+  .hw-updated, .hw-loading { color: var(--dim); font-size: .75rem; margin-top: .6rem; font-family: 'Space Mono', monospace; text-align: center; }
+
+  @media (min-width: 700px) {
+    .hw { padding-top: 3.5rem; }
+  }
+</style>
+
+<script>
+  const API = '/api/hw';
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => { $(id).hidden = !on; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => iso(new Date());
+  const toDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const nice = (s) => s ? toDate(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  const daysFrom = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+
+  function dueText(dueOn, t, done) {
+    if (!dueOn) return '';
+    const n = daysFrom(t, dueOn);
+    if (done) return 'due ' + nice(dueOn);
+    if (n === 0) return 'due today';
+    if (n === 1) return 'due tomorrow';
+    if (n > 1 && n < 7) return `due ${nice(dueOn)} · ${n} days`;
+    if (n < 0) return `was due ${nice(dueOn)}`;
+    return 'due ' + nice(dueOn);
+  }
+
+  // The session is the hw_session cookie the login page set; it goes with
+  // every request by itself. Logged out: back to the login page.
+  async function call(path, opts = {}) {
+    const res = await fetch(API + path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) { location.replace('/login?next=/homework'); throw new Error('Please log in again.'); }
+    if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+    return body;
+  }
+
+  function item(x, t, data) {
+    const isLate = !x.done && x.dueOn && x.dueOn < t;
+    const isToday = !x.done && x.dueOn === t;
+    const b = el('button', 'hw-item' + (x.done ? ' done' : '') + (isLate ? ' late' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(!!x.done));
+    b.setAttribute('aria-label', (x.done ? 'Done: ' : 'To do: ') + x.title + (x.done ? '. Tap to undo.' : '. Tap when finished.'));
+    const box = el('span', 'hw-box', x.done ? '✓' : '');
+    const body = el('span', 'hw-body');
+    const meta = el('span', 'hw-meta');
+    if (x.dueOn) meta.append(el('span', 'hw-tag due' + (isLate ? ' late' : isToday ? ' today' : ''), dueText(x.dueOn, t, x.done)));
+    if (x.forYou) meta.append(el('span', 'hw-tag you', 'just for you'));
+    if (x.className) meta.append(el('span', 'hw-tag', x.className));
+    body.append(el('span', 'hw-item-title', x.title), meta);
+    b.append(box, body);
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await call('/tick', { method: 'POST', body: JSON.stringify({ id: x.id, done: !x.done }) }); x.done = !x.done; render(data); }
+      catch (e) { alert(e.message); b.disabled = false; }
+    };
+    // block() keeps the title on its own line inside the button
+    body.firstChild.style.display = 'block';
+    return b;
+  }
+
+  function group(title, cls, items, t, data) {
+    if (!items.length) return null;
+    const g = el('section', 'hw-group ' + cls);
+    const h = el('h2', 'hw-group-title', title + ' ');
+    h.append(el('b', '', String(items.length)));
+    const ul = el('ul', 'hw-list');
+    ul.append(...items.map((x) => { const li = el('li'); li.append(item(x, t, data)); return li; }));
+    g.append(h, ul);
+    return g;
+  }
+
+  function render(data) {
+    show('hw-loading', false); show('hw-list-wrap', true);
+    $('hw-name').textContent = (data.name || '').split(' ')[0];
+    const t = today();
+    const items = [...data.items].sort((a, b) =>
+      (a.dueOn || '9999').localeCompare(b.dueOn || '9999') || (a.setOn || '').localeCompare(b.setOn || ''));
+    const done = items.filter((x) => x.done);
+    const late = items.filter((x) => !x.done && x.dueOn && x.dueOn < t);
+    const todo = items.filter((x) => !x.done && !(x.dueOn && x.dueOn < t));
+
+    show('hw-progress', items.length > 0);
+    $('hw-count').textContent = `${done.length} of ${items.length} done`;
+    $('hw-note').textContent = !items.length ? '' : done.length === items.length ? 'All done. Nice work! 🎉'
+      : late.length ? `${late.length} past the due date` : '';
+    $('hw-bar').style.width = items.length ? (100 * done.length / items.length) + '%' : '0';
+
+    show('hw-empty', !items.length);
+    $('hw-groups').replaceChildren(...[
+      group('Past due', 'late', late, t, data),
+      group('To do', 'todo', todo, t, data),
+      group('Done', 'done', [...done].reverse(), t, data),
+    ].filter(Boolean));
+    $('hw-updated').textContent = data.publishedAt ? 'List updated ' + new Date(data.publishedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  }
+
+  async function load() {
+    try { render(await call('/me')); }
+    catch (e) { $('hw-loading').textContent = e.message; }
+  }
+
+  load();
+</script>

@@ -1,0 +1,158 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout title="Homework admin — IAL Maths" bare>
+  <section class="ad">
+    <p class="ad-kicker">Teacher</p>
+    <h1 class="ad-title">Homework <span>Admin</span></h1>
+
+    <form id="ad-login" class="ad-card ad-login" hidden>
+      <p class="ad-lead">The admin password is set in Class Tracker → Website.</p>
+      <input type="text" name="username" value="admin" autocomplete="username" hidden />
+      <label>Admin password
+        <input id="ad-pass" type="password" autocomplete="current-password" required />
+      </label>
+      <p id="ad-error" class="ad-error" role="alert" hidden></p>
+      <button type="submit" class="ad-btn">Log in</button>
+    </form>
+
+    <div id="ad-view" hidden>
+      <div class="ad-bar">
+        <p id="ad-summary" class="ad-summary"></p>
+        <span>
+          <button id="ad-refresh" type="button" class="ad-link">Refresh</button>
+          <button id="ad-logout" type="button" class="ad-link">Log out</button>
+        </span>
+      </div>
+      <div class="ad-filter">
+        <button type="button" data-f="all" class="on">Everyone</button>
+        <button type="button" data-f="todo">Still to do</button>
+        <button type="button" data-f="late">Past due</button>
+      </div>
+      <div id="ad-students"></div>
+      <p id="ad-updated" class="ad-updated"></p>
+    </div>
+
+    <p id="ad-loading" class="ad-updated">Loading…</p>
+  </section>
+</BaseLayout>
+
+<!-- is:global: the cards are built by the script; classes all start with ad- -->
+<style is:global>
+  .ad { max-width: 900px; margin: 0 auto; padding: 3.5rem 1.5rem 1rem; }
+  .ad-kicker { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: var(--neon2); }
+  .ad-title { font-family: 'Bebas Neue', sans-serif; font-size: clamp(2.6rem, 7vw, 4rem); letter-spacing: 3px; line-height: 1.05; margin: .3rem 0 1.6rem; }
+  .ad-title span { color: var(--neon); }
+  .ad-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 16px; padding: 1.6rem; }
+  .ad-login { display: grid; gap: 1rem; max-width: 420px; }
+  .ad-lead { color: var(--muted); font-size: .95rem; }
+  .ad-login label { display: grid; gap: .35rem; font-size: .8rem; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .ad-login input { font: inherit; font-family: 'Space Grotesk', sans-serif; font-size: 1rem; text-transform: none; letter-spacing: 0;
+    color: var(--text); background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; padding: .7rem .9rem; outline: none; }
+  .ad-login input:focus { border-color: var(--neon); }
+  .ad-btn { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 10px; padding: .8rem 1rem; background: var(--neon); color: #04211c; }
+  .ad-error { color: var(--neon3); font-size: .9rem; }
+  .ad-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .ad-summary { color: var(--muted); }
+  .ad-link { font: inherit; font-size: .85rem; background: none; border: 0; color: var(--muted); cursor: pointer; text-decoration: underline; margin-left: .8rem; }
+  .ad-filter { display: flex; gap: .4rem; margin: 1rem 0 1.2rem; flex-wrap: wrap; }
+  .ad-filter button { font: inherit; font-size: .85rem; cursor: pointer; border-radius: 999px; padding: .3rem .9rem;
+    background: var(--bg2); color: var(--muted); border: 1px solid var(--border); }
+  .ad-filter button.on { color: var(--neon); border-color: var(--border2); background: rgba(0,245,212,.06); }
+  .ad-student { background: var(--bg2); border: 1px solid var(--border); border-radius: 16px; padding: 1.1rem 1.3rem; margin-bottom: .9rem; }
+  .ad-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .ad-name { font-weight: 700; font-size: 1.1rem; }
+  .ad-user { font-family: 'Space Mono', monospace; font-size: .75rem; color: var(--dim); margin-left: .5rem; }
+  .ad-count { font-family: 'Space Mono', monospace; font-size: .8rem; color: var(--muted); }
+  .ad-count.all { color: var(--neon); }
+  .ad-count.late { color: var(--neon3); }
+  .ad-items { list-style: none; margin-top: .6rem; display: grid; gap: .35rem; }
+  .ad-item { display: grid; grid-template-columns: 22px 1fr auto; gap: .6rem; align-items: baseline; font-size: .92rem; }
+  .ad-item.done { color: var(--muted); }
+  .ad-item.done .ad-t { text-decoration: line-through; }
+  .ad-mark { color: var(--neon); font-weight: 700; }
+  .ad-item:not(.done) .ad-mark { color: var(--dim); }
+  .ad-due { font-family: 'Space Mono', monospace; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+  .ad-due.late { color: var(--neon3); }
+  .ad-you { color: var(--neon5); font-size: .75rem; margin-left: .4rem; }
+  .ad-updated { color: var(--dim); font-size: .8rem; margin-top: 1.2rem; font-family: 'Space Mono', monospace; }
+</style>
+
+<script>
+  const KEY = 'hw-admin-token';
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => { $(id).hidden = !on; };
+  let DATA = null, FILTER = 'all';
+
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const nice = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  async function call(path, opts = {}) {
+    const token = localStorage.getItem(KEY);
+    const res = await fetch('/api/hw/' + path, { ...opts, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) } });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== 'admin/login') { localStorage.removeItem(KEY); showLogin(); }
+    if (!res.ok) throw new Error(body.error || 'Something went wrong.');
+    return body;
+  }
+
+  function showLogin() { show('ad-loading', false); show('ad-view', false); show('ad-login', true); $('ad-pass').focus(); }
+
+  function render() {
+    show('ad-loading', false); show('ad-login', false); show('ad-view', true);
+    const t = today();
+    const list = $('ad-students');
+    let open = 0, late = 0, total = 0, done = 0;
+    const cards = DATA.students.map((s) => {
+      const items = [...s.items].sort((a, b) => (a.dueOn || '9999').localeCompare(b.dueOn || '9999'));
+      const sDone = items.filter((x) => x.done).length;
+      const sLate = items.filter((x) => !x.done && x.dueOn && x.dueOn < t).length;
+      total += items.length; done += sDone; open += items.length - sDone; late += sLate;
+      if (FILTER === 'todo' && sDone === items.length) return null;
+      if (FILTER === 'late' && !sLate) return null;
+      const card = el('div', 'ad-student');
+      const head = el('div', 'ad-head');
+      const name = el('div'); name.append(el('span', 'ad-name', s.name), el('span', 'ad-user', s.username));
+      const count = el('span', 'ad-count' + (items.length && sDone === items.length ? ' all' : sLate ? ' late' : ''),
+        items.length ? `${sDone} of ${items.length} done` + (sLate ? ` · ${sLate} past due` : '') : 'no homework');
+      head.append(name, count);
+      const ul = el('ul', 'ad-items');
+      for (const x of items) {
+        if (FILTER !== 'all' && x.done) continue;
+        const isLate = !x.done && x.dueOn && x.dueOn < t;
+        const li = el('li', 'ad-item' + (x.done ? ' done' : ''));
+        const title = el('span'); title.append(el('span', 'ad-t', x.title)); if (x.forYou) title.append(el('span', 'ad-you', 'just for them'));
+        li.append(el('span', 'ad-mark', x.done ? '✓' : '○'), title,
+          el('span', 'ad-due' + (isLate ? ' late' : ''), x.done ? 'ticked ' + new Date(x.doneAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : x.dueOn ? 'due ' + nice(x.dueOn) : ''));
+        ul.append(li);
+      }
+      card.append(head, ul);
+      return card;
+    }).filter(Boolean);
+    list.replaceChildren(...(cards.length ? cards : [el('p', 'ad-updated', 'Nobody here.')]));
+    $('ad-summary').textContent = `${DATA.students.length} students · ${done} of ${total} pieces ticked done` + (late ? ` · ${late} past due` : '');
+    $('ad-updated').textContent = DATA.publishedAt ? 'Homework last published from Class Tracker ' + new Date(DATA.publishedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nothing published yet.';
+  }
+
+  async function load() {
+    if (!localStorage.getItem(KEY)) { showLogin(); return; }
+    try { DATA = await call('admin'); render(); } catch (e) { $('ad-loading').textContent = e.message; }
+  }
+
+  $('ad-login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    show('ad-error', false);
+    try {
+      const r = await call('admin/login', { method: 'POST', body: JSON.stringify({ password: $('ad-pass').value }) });
+      localStorage.setItem(KEY, r.token); $('ad-pass').value = '';
+      await load();
+    } catch (err) { $('ad-error').textContent = err.message; show('ad-error', true); }
+  });
+  $('ad-logout').addEventListener('click', () => { localStorage.removeItem(KEY); showLogin(); });
+  $('ad-refresh').addEventListener('click', load);
+  document.querySelectorAll('.ad-filter button').forEach((b) => b.addEventListener('click', () => {
+    FILTER = b.dataset.f; document.querySelectorAll('.ad-filter button').forEach((x) => x.classList.toggle('on', x === b)); render();
+  }));
+  load();
+</script>

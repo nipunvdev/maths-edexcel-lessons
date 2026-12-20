@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource/bebas-neue": "^5.2.7",
+    "@netlify/blobs": "^10.7.13",
     "astro": "^6.3.3"
   }
 }
