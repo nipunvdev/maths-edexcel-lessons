@@ -35,7 +35,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   </section>
 </BaseLayout>
 
-<style>
+<!-- is:global because the list rows are built by the script below, and
+     Astro's scoped styles never reach elements made at run time. Every class
+     here starts with hw-, so nothing else on the site is touched. -->
+<style is:global>
   .hw { max-width: 720px; margin: 0 auto; padding: 3.5rem 1.5rem 1rem; }
   .hw-kicker { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: var(--neon); }
   .hw-title { font-family: 'Bebas Neue', sans-serif; font-size: clamp(2.6rem, 7vw, 4rem); letter-spacing: 3px; line-height: 1.05; margin: .3rem 0 1.6rem; }
@@ -61,7 +64,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   .hw-item.late { border-color: rgba(247,37,133,.45); }
   .hw-item.done { opacity: .55; }
   .hw-item.done .hw-item-title { text-decoration: line-through; }
-  .hw-check { flex: none; width: 28px; height: 28px; margin-top: 2px; border-radius: 50%; cursor: pointer;
+  .hw-check { flex: none; width: 36px; height: 36px; margin-top: 0; font-size: 1.05rem; -webkit-tap-highlight-color: transparent; border-radius: 50%; cursor: pointer;
     border: 2px solid var(--neon); background: transparent; color: #04211c; display: grid; place-items: center; font-weight: 700; }
   .hw-check[aria-pressed="true"] { background: var(--neon); }
   .hw-check:disabled { opacity: .5; cursor: default; }
