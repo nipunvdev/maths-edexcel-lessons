@@ -4,23 +4,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 <BaseLayout title="Homework — IAL Maths">
   <section class="hw">
 
-    <!-- logged out -->
-    <div id="hw-login-view" hidden>
-      <p class="hw-kicker">Students</p>
-      <h1 class="hw-title">My <span>Homework</span></h1>
-      <form id="hw-login" class="hw-card hw-login" autocomplete="on">
-        <p class="hw-lead">Log in with the username and password your teacher gave you.</p>
-        <label>Username
-          <input id="hw-user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
-        </label>
-        <label>Password
-          <input id="hw-pass" name="password" type="password" autocomplete="current-password" required />
-        </label>
-        <p id="hw-login-error" class="hw-error" role="alert" hidden></p>
-        <button type="submit" class="hw-btn">Log in</button>
-      </form>
-    </div>
-
     <!-- logged in -->
     <div id="hw-list-wrap" hidden>
       <div class="hw-top">
@@ -28,7 +11,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <p class="hw-kicker">My homework</p>
           <h1 class="hw-hello">Hi <span id="hw-name"></span></h1>
         </div>
-        <button id="hw-logout" type="button" class="hw-out">Log out</button>
       </div>
 
       <div id="hw-progress" class="hw-progress">
@@ -125,7 +107,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 <script>
   const API = '/api/hw';
-  const KEY = 'hw-token';
   const $ = (id) => document.getElementById(id);
   const show = (id, on) => { $(id).hidden = !on; };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -147,20 +128,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     return 'due ' + nice(dueOn);
   }
 
+  // The session is the hw_session cookie the login page set; it goes with
+  // every request by itself. Logged out: back to the login page.
   async function call(path, opts = {}) {
-    const token = localStorage.getItem(KEY);
-    const res = await fetch(API + path, {
-      ...opts,
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) },
-    });
+    const res = await fetch(API + path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
     const body = await res.json().catch(() => ({}));
-    if (res.status === 401 && path !== '/login') { localStorage.removeItem(KEY); showLogin(); }
+    if (res.status === 401) { location.replace('/login?next=/homework'); throw new Error('Please log in again.'); }
     if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
     return body;
-  }
-
-  function showLogin() {
-    show('hw-loading', false); show('hw-list-wrap', false); show('hw-login-view', true);
   }
 
   function item(x, t, data) {
@@ -200,7 +175,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   }
 
   function render(data) {
-    show('hw-loading', false); show('hw-login-view', false); show('hw-list-wrap', true);
+    show('hw-loading', false); show('hw-list-wrap', true);
     $('hw-name').textContent = (data.name || '').split(' ')[0];
     const t = today();
     const items = [...data.items].sort((a, b) =>
@@ -225,26 +200,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   }
 
   async function load() {
-    if (!localStorage.getItem(KEY)) { showLogin(); return; }
     try { render(await call('/me')); }
-    catch (e) { if (localStorage.getItem(KEY)) { $('hw-loading').textContent = e.message; } }
+    catch (e) { $('hw-loading').textContent = e.message; }
   }
-
-  $('hw-login').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = e.target.querySelector('button');
-    btn.disabled = true; show('hw-login-error', false);
-    try {
-      const r = await call('/login', { method: 'POST', body: JSON.stringify({ username: $('hw-user').value, password: $('hw-pass').value }) });
-      localStorage.setItem(KEY, r.token);
-      $('hw-pass').value = '';
-      show('hw-login-view', false); show('hw-loading', true);
-      await load();
-    } catch (err) {
-      $('hw-login-error').textContent = err.message; show('hw-login-error', true);
-    } finally { btn.disabled = false; }
-  });
-  $('hw-logout').addEventListener('click', () => { localStorage.removeItem(KEY); showLogin(); });
 
   load();
 </script>

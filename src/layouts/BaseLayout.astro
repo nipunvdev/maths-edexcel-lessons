@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
-const { title = "IAL Maths" } = Astro.props;
+// bare: no menu (the login and admin pages, where no student is logged in)
+const { title = "IAL Maths", bare = false } = Astro.props;
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -57,6 +58,12 @@ const { title = "IAL Maths" } = Astro.props;
       border: 1px solid transparent;
       transition: all 0.2s;
     }
+    .nav-out { background: none; cursor: pointer; }
+    @media (max-width: 520px) {
+      header { padding: 0 1rem; }
+      .header-nav { gap: 2px; }
+      .nav-link { padding: 5px 8px; letter-spacing: 1px; }
+    }
     .nav-link:hover, .nav-link.active {
       color: var(--neon);
       border-color: rgba(0,245,212,0.25);
@@ -104,10 +111,13 @@ const { title = "IAL Maths" } = Astro.props;
 
   <header>
     <a href="/" class="header-logo">IAL <span>Maths</span></a>
-    <nav class="header-nav">
-      <a href="/" class="nav-link">Home</a>
-      <a href="/homework" class="nav-link">Homework</a>
-    </nav>
+    {!bare && (
+      <nav class="header-nav">
+        <a href="/homework" class="nav-link">Homework</a>
+        <a href="/notes" class="nav-link">Notes</a>
+        <button type="button" class="nav-link nav-out" id="nav-logout">Log out</button>
+      </nav>
+    )}
   </header>
 
   <main>
@@ -118,6 +128,14 @@ const { title = "IAL Maths" } = Astro.props;
     <div class="footer-name">NIPUN VIRAJ</div>
     <div class="footer-sub">BSc. Hons Engineering · University of Moratuwa · <span>071 879 5359</span></div>
   </footer>
+
+  <script>
+    document.getElementById('nav-logout')?.addEventListener('click', async () => {
+      try { await fetch('/api/hw/logout', { method: 'POST' }); } catch {}
+      localStorage.removeItem('hw-token');
+      location.href = '/login';
+    });
+  </script>
 
 </body>
 </html>

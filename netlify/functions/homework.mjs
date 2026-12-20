@@ -46,10 +46,19 @@ function makeToken(username) {
   return body + "." + sig;
 }
 
+// The student's session lives in an HttpOnly cookie, so the site-wide gate
+// (netlify/edge-functions/gate.js) can check it on every page. The admin page
+// still sends its token as a Bearer header.
+const COOKIE = "hw_session";
+const sessionCookie = (token, maxAge) =>
+  `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+
 function readToken(req) {
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "");
-  if (!m) return null;
-  const [body, sig] = m[1].split(".");
+  const c = new RegExp("(?:^|;\\s*)" + COOKIE + "=([^;]+)").exec(req.headers.get("cookie") || "");
+  const raw = m ? m[1] : c ? c[1] : "";
+  if (!raw) return null;
+  const [body, sig] = raw.split(".");
   if (!body || !sig) return null;
   const want = crypto.createHmac("sha256", tokenKey()).update(body).digest("base64url");
   if (!sameText(sig, want)) return null;
@@ -90,7 +99,15 @@ async function login(req, s) {
     return json({ error: "That username and password don’t match. Check them with your teacher." }, 401);
   }
   if (fails.count) await s.delete(failKey);
-  return json({ token: makeToken(u), name: student.name });
+  const res = json({ ok: true, name: student.name });
+  res.headers.append("set-cookie", sessionCookie(makeToken(u), TOKEN_HOURS * 3600));
+  return res;
+}
+
+function logout() {
+  const res = json({ ok: true });
+  res.headers.append("set-cookie", sessionCookie("", 0));
+  return res;
 }
 
 // The teacher's view: every student, their homework and what they've ticked.
@@ -192,6 +209,7 @@ export default async (req) => {
   const s = store();
   try {
     if (req.method === "POST" && route === "login") return await login(req, s);
+    if (req.method === "POST" && route === "logout") return logout();
     if (req.method === "GET" && route === "me") return await me(req, s);
     if (req.method === "POST" && route === "tick") return await tick(req, s);
     if (req.method === "POST" && route === "publish") return await publish(req, s);
