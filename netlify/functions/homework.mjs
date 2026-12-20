@@ -1,0 +1,168 @@
+// Student homework: login, "my homework", tick done, and the two calls
+// Class Tracker makes (publish the homework, read back the ticks).
+//
+// Storage is Netlify Blobs, store "homework":
+//   data            { publishedAt, students: { <username>: { name, salt, hash, iterations, items: [...] } } }
+//   ticks/<user>    { <itemId>: "<ISO time ticked>" }
+//   fails/<user>    { count, since }   failed-login counter
+//
+// One secret, the HOMEWORK_PUBLISH_KEY environment variable, set in Netlify by
+// hand. Class Tracker sends it to publish; login tokens are signed with a key
+// derived from it. Passwords arrive already hashed (PBKDF2-SHA256), so the
+// site never holds a real password.
+
+import { getStore } from "@netlify/blobs";
+import crypto from "node:crypto";
+
+export const config = { path: "/api/hw/*" };
+
+const TOKEN_HOURS = 24 * 30;          // stay logged in for 30 days
+const MAX_FAILS = 10;                 // failed logins allowed ...
+const FAIL_WINDOW_MS = 15 * 60e3;     // ... per 15 minutes, per username
+
+const store = () => getStore({ name: "homework", consistency: "strong" });
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
+
+const publishKey = () => process.env.HOMEWORK_PUBLISH_KEY || "";
+const normUser = u => String(u || "").trim().toLowerCase();
+
+function sameText(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+const tokenKey = () => crypto.createHmac("sha256", publishKey()).update("homework-token-v1").digest();
+
+function makeToken(username) {
+  const body = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + TOKEN_HOURS * 3600e3 })).toString("base64url");
+  const sig = crypto.createHmac("sha256", tokenKey()).update(body).digest("base64url");
+  return body + "." + sig;
+}
+
+function readToken(req) {
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+  if (!m) return null;
+  const [body, sig] = m[1].split(".");
+  if (!body || !sig) return null;
+  const want = crypto.createHmac("sha256", tokenKey()).update(body).digest("base64url");
+  if (!sameText(sig, want)) return null;
+  try {
+    const t = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    return t && t.u && t.exp > Date.now() ? t.u : null;
+  } catch { return null; }
+}
+
+function checkPassword(student, password) {
+  if (!student || !student.salt || !student.hash) return false;
+  const got = crypto.pbkdf2Sync(String(password), student.salt, student.iterations || 210000, 32, "sha256").toString("hex");
+  return sameText(got, student.hash);
+}
+
+async function readData(s) {
+  return (await s.get("data", { type: "json" })) || { publishedAt: null, students: {} };
+}
+
+// ---------------------------------------------------------------- handlers
+
+async function login(req, s) {
+  const { username, password } = (await req.json().catch(() => ({}))) || {};
+  const u = normUser(username);
+  if (!u || !password) return json({ error: "Enter your username and password." }, 400);
+
+  const failKey = "fails/" + u;
+  const fails = (await s.get(failKey, { type: "json" })) || { count: 0, since: Date.now() };
+  if (Date.now() - fails.since > FAIL_WINDOW_MS) { fails.count = 0; fails.since = Date.now(); }
+  if (fails.count >= MAX_FAILS) return json({ error: "Too many tries. Wait 15 minutes and try again." }, 429);
+
+  const data = await readData(s);
+  const student = data.students[u];
+  if (!checkPassword(student, password)) {
+    fails.count += 1;
+    await s.setJSON(failKey, fails);
+    await new Promise(r => setTimeout(r, 400));
+    return json({ error: "That username and password don’t match. Check them with your teacher." }, 401);
+  }
+  if (fails.count) await s.delete(failKey);
+  return json({ token: makeToken(u), name: student.name });
+}
+
+async function me(req, s) {
+  const u = readToken(req);
+  if (!u) return json({ error: "Please log in again." }, 401);
+  const data = await readData(s);
+  const student = data.students[u];
+  if (!student) return json({ error: "Please log in again." }, 401);
+  const ticks = (await s.get("ticks/" + u, { type: "json" })) || {};
+  const items = (student.items || []).map(x => ({ ...x, done: !!ticks[x.id], doneAt: ticks[x.id] || null }));
+  return json({ name: student.name, publishedAt: data.publishedAt, items });
+}
+
+async function tick(req, s) {
+  const u = readToken(req);
+  if (!u) return json({ error: "Please log in again." }, 401);
+  const { id, done } = (await req.json().catch(() => ({}))) || {};
+  const data = await readData(s);
+  const student = data.students[u];
+  if (!student || !(student.items || []).some(x => x.id === id)) return json({ error: "That homework isn’t on your list." }, 404);
+  const key = "ticks/" + u;
+  const ticks = (await s.get(key, { type: "json" })) || {};
+  if (done) ticks[id] = new Date().toISOString(); else delete ticks[id];
+  await s.setJSON(key, ticks);
+  return json({ ok: true, done: !!done, doneAt: ticks[id] || null });
+}
+
+function teacherOnly(req) {
+  const key = publishKey();
+  return key.length >= 24 && sameText(req.headers.get("x-publish-key") || "", key);
+}
+
+async function publish(req, s) {
+  if (!teacherOnly(req)) return json({ error: "Wrong or missing publish key." }, 403);
+  const body = (await req.json().catch(() => null)) || {};
+  if (!Array.isArray(body.students)) return json({ error: "Expected a list of students." }, 400);
+  const students = {};
+  for (const x of body.students) {
+    const u = normUser(x.username);
+    if (!u || !x.salt || !x.hash) continue;
+    students[u] = {
+      name: String(x.name || u).slice(0, 80),
+      salt: String(x.salt), hash: String(x.hash), iterations: Number(x.iterations) || 210000,
+      items: (Array.isArray(x.items) ? x.items : []).slice(0, 500).map(i => ({
+        id: String(i.id), title: String(i.title || "").slice(0, 300), className: String(i.className || "").slice(0, 120),
+        setOn: String(i.setOn || ""), dueOn: String(i.dueOn || ""), forYou: !!i.forYou,
+      })),
+    };
+  }
+  const publishedAt = new Date().toISOString();
+  await s.setJSON("data", { publishedAt, students });
+  return json({ ok: true, publishedAt, students: Object.keys(students).length });
+}
+
+async function allTicks(req, s) {
+  if (!teacherOnly(req)) return json({ error: "Wrong or missing publish key." }, 403);
+  const { blobs } = await s.list({ prefix: "ticks/" });
+  const out = {};
+  for (const b of blobs) out[b.key.slice("ticks/".length)] = (await s.get(b.key, { type: "json" })) || {};
+  return json({ ticks: out });
+}
+
+export default async (req) => {
+  if (!publishKey()) return json({ error: "The homework page isn’t set up yet (no publish key)." }, 503);
+  const route = new URL(req.url).pathname.replace(/^\/api\/hw\/?/, "").replace(/\/$/, "");
+  const s = store();
+  try {
+    if (req.method === "POST" && route === "login") return await login(req, s);
+    if (req.method === "GET" && route === "me") return await me(req, s);
+    if (req.method === "POST" && route === "tick") return await tick(req, s);
+    if (req.method === "POST" && route === "publish") return await publish(req, s);
+    if (req.method === "GET" && route === "ticks") return await allTicks(req, s);
+    return json({ error: "Not found." }, 404);
+  } catch (e) {
+    console.error(e);
+    return json({ error: "Something went wrong. Try again in a minute." }, 500);
+  }
+};
