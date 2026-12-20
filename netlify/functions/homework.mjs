@@ -37,8 +37,11 @@ function sameText(a, b) {
 
 const tokenKey = () => crypto.createHmac("sha256", publishKey()).update("homework-token-v1").digest();
 
+const ADMIN = "~admin";               // not a valid student username, so it can't clash
+
 function makeToken(username) {
-  const body = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + TOKEN_HOURS * 3600e3 })).toString("base64url");
+  const hours = username === ADMIN ? 12 : TOKEN_HOURS;
+  const body = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + hours * 3600e3 })).toString("base64url");
   const sig = crypto.createHmac("sha256", tokenKey()).update(body).digest("base64url");
   return body + "." + sig;
 }
@@ -90,9 +93,40 @@ async function login(req, s) {
   return json({ token: makeToken(u), name: student.name });
 }
 
+// The teacher's view: every student, their homework and what they've ticked.
+// Its password is set in Class Tracker (Website settings) and published as a
+// hash, like the students' passwords.
+async function adminLogin(req, s) {
+  const { password } = (await req.json().catch(() => ({}))) || {};
+  const failKey = "fails/" + ADMIN;
+  const fails = (await s.get(failKey, { type: "json" })) || { count: 0, since: Date.now() };
+  if (Date.now() - fails.since > FAIL_WINDOW_MS) { fails.count = 0; fails.since = Date.now(); }
+  if (fails.count >= MAX_FAILS) return json({ error: "Too many tries. Wait 15 minutes and try again." }, 429);
+  const data = await readData(s);
+  if (!data.admin || !password || !checkPassword(data.admin, password)) {
+    fails.count += 1;
+    await s.setJSON(failKey, fails);
+    await new Promise(r => setTimeout(r, 400));
+    return json({ error: data.admin ? "Wrong password." : "No admin password yet. Set one in Class Tracker → Website, then publish." }, 401);
+  }
+  if (fails.count) await s.delete(failKey);
+  return json({ token: makeToken(ADMIN) });
+}
+
+async function adminView(req, s) {
+  if (readToken(req) !== ADMIN) return json({ error: "Please log in again." }, 401);
+  const data = await readData(s);
+  const students = [];
+  for (const [username, st] of Object.entries(data.students).sort((a, b) => a[1].name.localeCompare(b[1].name))) {
+    const ticks = (await s.get("ticks/" + username, { type: "json" })) || {};
+    students.push({ username, name: st.name, items: (st.items || []).map(x => ({ ...x, done: !!ticks[x.id], doneAt: ticks[x.id] || null })) });
+  }
+  return json({ publishedAt: data.publishedAt, students });
+}
+
 async function me(req, s) {
   const u = readToken(req);
-  if (!u) return json({ error: "Please log in again." }, 401);
+  if (!u || u === ADMIN) return json({ error: "Please log in again." }, 401);
   const data = await readData(s);
   const student = data.students[u];
   if (!student) return json({ error: "Please log in again." }, 401);
@@ -103,7 +137,7 @@ async function me(req, s) {
 
 async function tick(req, s) {
   const u = readToken(req);
-  if (!u) return json({ error: "Please log in again." }, 401);
+  if (!u || u === ADMIN) return json({ error: "Please log in again." }, 401);
   const { id, done } = (await req.json().catch(() => ({}))) || {};
   const data = await readData(s);
   const student = data.students[u];
@@ -137,8 +171,10 @@ async function publish(req, s) {
       })),
     };
   }
+  const a = body.admin;
+  const admin = a && a.salt && a.hash ? { salt: String(a.salt), hash: String(a.hash), iterations: Number(a.iterations) || 210000 } : null;
   const publishedAt = new Date().toISOString();
-  await s.setJSON("data", { publishedAt, students });
+  await s.setJSON("data", { publishedAt, students, admin });
   return json({ ok: true, publishedAt, students: Object.keys(students).length });
 }
 
@@ -160,6 +196,8 @@ export default async (req) => {
     if (req.method === "POST" && route === "tick") return await tick(req, s);
     if (req.method === "POST" && route === "publish") return await publish(req, s);
     if (req.method === "GET" && route === "ticks") return await allTicks(req, s);
+    if (req.method === "POST" && route === "admin/login") return await adminLogin(req, s);
+    if (req.method === "GET" && route === "admin") return await adminView(req, s);
     return json({ error: "Not found." }, 404);
   } catch (e) {
     console.error(e);
